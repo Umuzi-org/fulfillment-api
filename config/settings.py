@@ -13,6 +13,8 @@ https://docs.djangoproject.com/en/6.1/ref/settings/
 import os
 from pathlib import Path
 
+from django.core.exceptions import ImproperlyConfigured
+
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -20,18 +22,72 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/
 
-# SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = (
-    'django-insecure-e^t3z1a%n+ta&*9iaivnbkn7_c5wihpbp@f9kc712k%h^ujf5^'
+def env_flag(name, default):
+    raw = os.environ.get(name)
+    if raw is None:
+        return default
+    return raw.lower() in ('1', 'true', 'yes')
+
+
+def read_debug():
+    return env_flag('DJANGO_DEBUG', True)
+
+
+def read_allowed_hosts():
+    raw = os.environ.get(
+        'DJANGO_ALLOWED_HOSTS',
+        'localhost,127.0.0.1,testserver',
+    )
+    return [host.strip() for host in raw.split(',') if host.strip()]
+
+
+def read_secret_key(debug):
+    configured = os.environ.get('DJANGO_SECRET_KEY', '')
+    development_key = (
+        'django-insecure-e^t3z1a%n+ta&*9iaivnbkn7_c5wihpbp@f9kc712k%h^ujf5^'
+    )
+    if not configured:
+        if debug:
+            return development_key
+        raise ImproperlyConfigured('Set DJANGO_SECRET_KEY.')
+    if not debug and configured == development_key:
+        raise ImproperlyConfigured(
+            'Refusing the development SECRET_KEY when DEBUG is off.'
+        )
+    return configured
+
+
+def read_service():
+    service = os.environ.get('SERVICE', 'all')
+    if service not in ('all', 'accounts', 'inventory', 'orders'):
+        raise ImproperlyConfigured('SERVICE must name a known service.')
+    return service
+
+
+DEBUG = read_debug()
+SECRET_KEY = read_secret_key(DEBUG)
+ALLOWED_HOSTS = read_allowed_hosts()
+SERVICE = read_service()
+INTER_SERVICE_MODE = os.environ.get(
+    'INTER_SERVICE_MODE',
+    'local' if SERVICE == 'all' else 'http',
 )
-
-# SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
-
-ALLOWED_HOSTS = []
+INVENTORY_BASE_URL = os.environ.get(
+    'INVENTORY_BASE_URL',
+    'http://inventory:8000',
+)
+ORDERS_BASE_URL = os.environ.get('ORDERS_BASE_URL', 'http://orders:8000')
+SERVICE_TOKEN = os.environ.get('SERVICE_TOKEN', '')
 
 
 # Application definition
+
+_SERVICE_APPS = {
+    'all': ['accounts', 'inventory', 'orders'],
+    'accounts': ['accounts'],
+    'inventory': ['inventory'],
+    'orders': ['orders'],
+}
 
 INSTALLED_APPS = [
     'django.contrib.admin',
@@ -40,19 +96,22 @@ INSTALLED_APPS = [
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
-    'accounts',
-    'inventory',
-    'orders',
+    *_SERVICE_APPS[SERVICE],
     'rest_framework',
     'drf_spectacular',
 ]
 
-AUTH_USER_MODEL = 'accounts.Account'
+if SERVICE in ('all', 'accounts'):
+    AUTH_USER_MODEL = 'accounts.Account'
+
+_JWT_AUTHENTICATION = (
+    'rest_framework_simplejwt.authentication.JWTAuthentication'
+    if SERVICE in ('all', 'accounts')
+    else 'common.auth.ServiceJWTAuthentication'
+)
 
 REST_FRAMEWORK = {
-    'DEFAULT_AUTHENTICATION_CLASSES': (
-        'rest_framework_simplejwt.authentication.JWTAuthentication',
-    ),
+    'DEFAULT_AUTHENTICATION_CLASSES': (_JWT_AUTHENTICATION,),
     'DEFAULT_PAGINATION_CLASS': (
         'rest_framework.pagination.PageNumberPagination'
     ),
@@ -68,6 +127,8 @@ SPECTACULAR_SETTINGS = {
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    'whitenoise.middleware.WhiteNoiseMiddleware',
+    'common.metrics.MetricsMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
@@ -76,12 +137,17 @@ MIDDLEWARE = [
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
 
-ROOT_URLCONF = 'config.urls'
+ROOT_URLCONF = {
+    'all': 'config.urls',
+    'accounts': 'config.urls_accounts',
+    'inventory': 'config.urls_inventory',
+    'orders': 'config.urls_orders',
+}[SERVICE]
 
 TEMPLATES = [
     {
         'BACKEND': 'django.template.backends.django.DjangoTemplates',
-        'DIRS': [],
+        'DIRS': [BASE_DIR / 'frontend'],
         'APP_DIRS': True,
         'OPTIONS': {
             'context_processors': [
@@ -167,6 +233,44 @@ USE_TZ = True
 # https://docs.djangoproject.com/en/6.1/howto/static-files/
 
 STATIC_URL = 'static/'
+STATIC_ROOT = BASE_DIR / 'staticfiles'
+STATIC_ROOT.mkdir(exist_ok=True)
+STATICFILES_DIRS = [BASE_DIR / 'frontend' / 'static']
+
+if not DEBUG:
+    SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    SECURE_CONTENT_TYPE_NOSNIFF = True
+
+CSRF_TRUSTED_ORIGINS = [
+    origin.strip()
+    for origin in os.environ.get(
+        'CSRF_TRUSTED_ORIGINS',
+        'http://localhost:8000,https://localhost:8443',
+    ).split(',')
+    if origin.strip()
+]
+
+LOGGING = {
+    'version': 1,
+    'disable_existing_loggers': False,
+    'formatters': {
+        'json': {
+            '()': 'common.logging.JsonFormatter',
+        },
+    },
+    'handlers': {
+        'console': {
+            'class': 'logging.StreamHandler',
+            'formatter': 'json',
+        },
+    },
+    'root': {
+        'handlers': ['console'],
+        'level': 'INFO',
+    },
+}
 
 
 # Email

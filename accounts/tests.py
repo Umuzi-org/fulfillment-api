@@ -26,6 +26,11 @@ class LoginTests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertIn("access", response.data)
         self.assertIn("refresh", response.data)
+        from rest_framework_simplejwt.tokens import AccessToken
+
+        access = AccessToken(response.data["access"])
+        self.assertEqual(access["role"], "STANDARD")
+        self.assertEqual(access["email"], self.account.email)
 
     def test_login_rejects_a_bad_password(self):
         response = self.client.post(

@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fulfilment desk</title>
+  <link rel="stylesheet" href="static/styles.css">
+</head>
+<body>
+  <header>
+    <div>
+      <p class="eyebrow">Inventory and supply chain</p>
+      <h1>Fulfilment desk</h1>
+    </div>
+    <div id="session" hidden>
+      <span id="who"></span>
+      <button id="logout" type="button">Sign out</button>
+    </div>
+  </header>
+
+  <p id="notice" role="status"></p>
+
+  <section id="login-panel">
+    <form id="login-form">
+      <h2>Sign in</h2>
+      <label>Email <input name="email" type="email" autocomplete="username" required></label>
+      <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
+      <button type="submit">Sign in</button>
+    </form>
+  </section>
+
+  <main id="desk" hidden>
+    <nav>
+      <button type="button" data-panel="warehouses">Warehouses</button>
+      <button type="button" data-panel="products">Products</button>
+      <button type="button" data-panel="movements">Stock</button>
+      <button type="button" data-panel="orders">Orders</button>
+      <button type="button" data-panel="accounts" class="admin-only">Accounts</button>
+    </nav>
+
+    <section id="warehouses" class="panel"></section>
+    <section id="products" class="panel" hidden></section>
+    <section id="movements" class="panel" hidden></section>
+    <section id="orders" class="panel" hidden></section>
+    <section id="accounts" class="panel admin-only" hidden></section>
+  </main>
+
+  <script src="static/app.js"></script>
+</body>
+</html>

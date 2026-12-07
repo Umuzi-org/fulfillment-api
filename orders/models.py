@@ -1,8 +1,7 @@
-from django.conf import settings
 from django.core.validators import MinValueValidator
 from django.db import models
 
-from inventory.models import Product
+from common.fields import ExternalIdField
 
 
 class FulfillmentOrder(models.Model):
@@ -13,20 +12,11 @@ class FulfillmentOrder(models.Model):
         DELIVERED = "DELIVERED", "Delivered"
         CANCELLED = "CANCELLED", "Cancelled"
 
-    account = models.ForeignKey(
-        settings.AUTH_USER_MODEL,
-        on_delete=models.PROTECT,
-        related_name="fulfillment_orders",
-    )
+    account = ExternalIdField()
     status = models.CharField(
         max_length=16,
         choices=Status.choices,
         default=Status.PENDING,
-    )
-    products = models.ManyToManyField(
-        Product,
-        through="OrderLine",
-        related_name="fulfillment_orders",
     )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -50,11 +40,7 @@ class OrderLine(models.Model):
         on_delete=models.CASCADE,
         related_name="lines",
     )
-    product = models.ForeignKey(
-        Product,
-        on_delete=models.PROTECT,
-        related_name="order_lines",
-    )
+    product = ExternalIdField()
     quantity = models.PositiveIntegerField(validators=[MinValueValidator(1)])
     unit_price = models.DecimalField(
         max_digits=10,

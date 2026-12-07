@@ -1,15 +1,11 @@
 from django.db import transaction
 from rest_framework import serializers
 
-from accounts.models import Role
-from inventory.models import Product
+from common.clients import fetch_active_products
 from orders.models import FulfillmentOrder, OrderLine
 
 
 class OrderLineSerializer(serializers.ModelSerializer):
-    product = serializers.PrimaryKeyRelatedField(
-        queryset=Product.objects.filter(is_active=True),
-    )
 
     class Meta:
         model = OrderLine
@@ -39,11 +35,21 @@ class FulfillmentOrderSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError(
                     {"lines": "An order needs at least one line."}
                 )
-            product_ids = [line["product"].pk for line in lines]
+            product_ids = [line["product"] for line in lines]
             if len(product_ids) != len(set(product_ids)):
                 raise serializers.ValidationError(
                     {"lines": "A product can appear only once on an order."}
                 )
+            request = self.context["request"]
+            catalog = fetch_active_products(
+                product_ids,
+                request.META.get("HTTP_AUTHORIZATION", ""),
+            )
+            if any(product_id not in catalog for product_id in product_ids):
+                raise serializers.ValidationError(
+                    {"lines": "One or more products are not available."}
+                )
+            self._catalog = catalog
         elif lines is not None:
             raise serializers.ValidationError(
                 {"lines": "Order lines cannot be changed."}
@@ -59,7 +65,7 @@ class FulfillmentOrderSerializer(serializers.ModelSerializer):
             return value
 
         user = self.context["request"].user
-        if getattr(user, "role", None) == Role.ADMIN:
+        if getattr(user, "role", None) == "ADMIN":
             return value
         cancelling_pending = (
             self.instance.status == FulfillmentOrder.Status.PENDING
@@ -73,16 +79,17 @@ class FulfillmentOrderSerializer(serializers.ModelSerializer):
 
     def create(self, validated_data):
         lines = validated_data.pop("lines")
+        catalog = self._catalog
         with transaction.atomic():
             order = FulfillmentOrder.objects.create(
-                account=self.context["request"].user,
+                account=self.context["request"].user.pk,
                 status=FulfillmentOrder.Status.PENDING,
             )
             for line in lines:
-                product = line["product"]
+                product = catalog[line["product"]]
                 OrderLine.objects.create(
                     order=order,
-                    product=product,
+                    product=line["product"],
                     quantity=line["quantity"],
                     unit_price=product.unit_price,
                 )

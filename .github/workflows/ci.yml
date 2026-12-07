@@ -2,11 +2,40 @@ name: CI
 
 on:
   push:
+  pull_request:
+
+permissions:
+  contents: read
+  packages: write
 
 jobs:
   test:
     name: Lint and test
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: fulfilment
+          POSTGRES_USER: fulfilment
+          POSTGRES_PASSWORD: fulfilment
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U fulfilment -d fulfilment"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      POSTGRES_DB: fulfilment
+      POSTGRES_USER: fulfilment
+      POSTGRES_PASSWORD: fulfilment
+      POSTGRES_HOST: localhost
+      POSTGRES_PORT: "5432"
+      DJANGO_DEBUG: "true"
+      DJANGO_SECRET_KEY: ci-secret
+      SERVICE: all
+      INTER_SERVICE_MODE: local
     steps:
       - name: Check out the repository
         uses: actions/checkout@v4
@@ -23,6 +52,11 @@ jobs:
 
       - name: Lint
         run: flake8
+
+      - name: Audit dependencies
+        run: |
+          pip install pip-audit
+          pip-audit -r requirements.txt
 
       - name: Test
         run: |
@@ -54,12 +88,69 @@ jobs:
             coverage.xml
 
   image:
-    name: Build the image
+    name: Build and scan images
     runs-on: ubuntu-latest
     needs: test
     steps:
       - name: Check out the repository
         uses: actions/checkout@v4
 
-      - name: Build the Docker image
-        run: docker build --tag fulfilment-api .
+      - name: Build the images
+        run: |
+          docker build --tag fulfilment-api:${{ github.sha }} .
+          docker build --file gateway/Dockerfile --tag fulfilment-gateway:${{ github.sha }} .
+          docker build --file frontend/Dockerfile --tag fulfilment-frontend:${{ github.sha }} .
+
+      - name: Scan the images
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: fulfilment-api:${{ github.sha }}
+          format: table
+          severity: CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+
+      - name: Log in to GHCR
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publish the images
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          owner="$(echo '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')"
+          for name in fulfilment-api fulfilment-gateway fulfilment-frontend; do
+            docker tag "$name:${{ github.sha }}" "ghcr.io/${owner}/${name}:${{ github.sha }}"
+            docker tag "$name:${{ github.sha }}" "ghcr.io/${owner}/${name}:latest"
+            docker push "ghcr.io/${owner}/${name}:${{ github.sha }}"
+            docker push "ghcr.io/${owner}/${name}:latest"
+          done
+
+      - name: Set up kubectl
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: azure/setup-kubectl@v4
+
+      - name: Validate the manifests
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: kubectl apply --dry-run=client -k deploy/k8s
+
+      - name: Deploy when a cluster is configured
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          KUBE_CONFIG: ${{ secrets.KUBE_CONFIG }}
+        run: |
+          if [ -z "$KUBE_CONFIG" ]; then
+            echo "KUBE_CONFIG is unset. Manifests were validated and images were published."
+            exit 0
+          fi
+          mkdir -p "$HOME/.kube"
+          printf '%s' "$KUBE_CONFIG" > "$HOME/.kube/config"
+          kubectl apply -k deploy/k8s
+          kubectl -n fulfilment rollout status deployment/accounts
+          kubectl -n fulfilment rollout status deployment/inventory
+          kubectl -n fulfilment rollout status deployment/orders
+          kubectl -n fulfilment rollout status deployment/gateway
+          kubectl -n fulfilment rollout status deployment/frontend

@@ -10,7 +10,8 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.viewsets import GenericViewSet
 from rest_framework_simplejwt.views import TokenObtainPairView
 
-from config.deletion import Conflict, SafeDestroyMixin
+from common.clients import account_has_history
+from config.deletion import Conflict
 
 from .models import Account, Role
 from .permissions import IsAdminRole
@@ -34,7 +35,6 @@ class MeView(RetrieveAPIView):
 
 
 class AccountViewSet(
-    SafeDestroyMixin,
     CreateModelMixin,
     ListModelMixin,
     RetrieveModelMixin,
@@ -61,4 +61,6 @@ class AccountViewSet(
     def perform_destroy(self, instance):
         if instance.pk == self.request.user.pk:
             raise Conflict("You cannot remove your own account.")
-        super().perform_destroy(instance)
+        if account_has_history(instance.pk):
+            raise Conflict(self.protected_message)
+        instance.delete()

@@ -16,17 +16,44 @@ Including another URLconf
 """
 from django.contrib import admin
 from django.urls import include, path
+from django.views.generic import TemplateView
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 
+from common.clients import (
+    account_movements_in_use,
+    account_orders_in_use,
+    product_orders_in_use,
+)
+from common.metrics import metrics
 from config.exceptions import not_found
-from config.health import health
+from config.health import health, live
 
 urlpatterns = [
+    path(
+        '',
+        TemplateView.as_view(template_name='index.html'),
+        name='frontend',
+    ),
+    path('health/live/', live, name='health-live'),
+    path('health/ready/', health, name='health-ready'),
     path('health/', health, name='health'),
+    path('metrics/', metrics, name='metrics'),
     path('admin/', admin.site.urls),
     path('api/', include('accounts.urls')),
     path('api/', include('inventory.urls')),
     path('api/', include('orders.urls')),
+    path(
+        'internal/inventory/accounts/<int:account_id>/',
+        account_movements_in_use,
+    ),
+    path(
+        'internal/orders/accounts/<int:account_id>/',
+        account_orders_in_use,
+    ),
+    path(
+        'internal/orders/products/<int:product_id>/',
+        product_orders_in_use,
+    ),
     path('api/schema/', SpectacularAPIView.as_view(), name='schema'),
     path(
         'api/docs/',

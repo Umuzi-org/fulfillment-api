@@ -9,9 +9,9 @@ from rest_framework.mixins import (
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.viewsets import GenericViewSet, ModelViewSet
 
-from accounts.models import Role
 from accounts.permissions import IsAdminRole
-from config.deletion import SafeDestroyMixin
+from common.clients import product_is_on_an_order
+from config.deletion import Conflict, SafeDestroyMixin
 from inventory.models import Product, StockMovement, Warehouse
 from inventory.serializers import (
     ProductSerializer,
@@ -43,7 +43,7 @@ class ProductViewSet(SafeDestroyMixin, ModelViewSet):
 
     def get_queryset(self):
         products = super().get_queryset()
-        if getattr(self.request.user, "role", None) != Role.ADMIN:
+        if getattr(self.request.user, "role", None) != "ADMIN":
             return products.filter(is_active=True)
         return products
 
@@ -51,6 +51,11 @@ class ProductViewSet(SafeDestroyMixin, ModelViewSet):
         if self.action in ("list", "retrieve"):
             return [IsAuthenticated()]
         return [IsAdminRole()]
+
+    def perform_destroy(self, instance):
+        if product_is_on_an_order(instance.pk):
+            raise Conflict(self.protected_message)
+        super().perform_destroy(instance)
 
 
 class StockMovementViewSet(

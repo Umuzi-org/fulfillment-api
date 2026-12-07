@@ -8,6 +8,12 @@ class Conflict(APIException):
     default_code = "conflict"
 
 
+class ServiceUnavailable(APIException):
+    status_code = 503
+    default_detail = "A downstream service is unavailable."
+    default_code = "service_unavailable"
+
+
 class SafeDestroyMixin:
     """Turn a protected foreign key into a 409 instead of a database error."""
 

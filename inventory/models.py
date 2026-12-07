@@ -1,7 +1,8 @@
-from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator
 from django.db import models, transaction
+
+from common.fields import ExternalIdField
 
 
 class Warehouse(models.Model):
@@ -51,11 +52,7 @@ class StockMovement(models.Model):
         IN = "IN", "In"
         OUT = "OUT", "Out"
 
-    account = models.ForeignKey(
-        settings.AUTH_USER_MODEL,
-        on_delete=models.PROTECT,
-        related_name="stock_movements",
-    )
+    account = ExternalIdField(db_index=True)
     product = models.ForeignKey(
         Product,
         on_delete=models.PROTECT,

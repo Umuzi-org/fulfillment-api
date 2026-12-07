@@ -8,17 +8,24 @@ from django.views.decorators.http import require_GET
 STARTED_AT = time.monotonic()
 
 
-@require_GET
-def health(request):
-    database = "ok"
-    status_code = 200
+def _database_status():
     try:
         with connection.cursor() as cursor:
             cursor.execute("SELECT 1")
     except DatabaseError:
-        database = "unavailable"
-        status_code = 503
+        return "unavailable"
+    return "ok"
 
+
+@require_GET
+def live(request):
+    return JsonResponse({"status": "ok"})
+
+
+@require_GET
+def health(request):
+    database = _database_status()
+    status_code = 200 if database == "ok" else 503
     return JsonResponse(
         {
             "status": "ok" if database == "ok" else "unavailable",
@@ -27,3 +34,6 @@ def health(request):
         },
         status=status_code,
     )
+
+
+ready = health

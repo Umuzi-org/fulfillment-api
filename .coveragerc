@@ -4,6 +4,7 @@ source =
     inventory
     orders
     config
+    common
 omit =
     */migrations/*
     */tests.py

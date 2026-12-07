@@ -8,7 +8,6 @@ from rest_framework.mixins import (
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.viewsets import GenericViewSet
 
-from accounts.models import Role
 from config.deletion import Conflict
 from orders.models import FulfillmentOrder
 from orders.serializers import FulfillmentOrderSerializer
@@ -30,8 +29,8 @@ class FulfillmentOrderViewSet(
 
     def get_queryset(self):
         orders = super().get_queryset()
-        if getattr(self.request.user, "role", None) != Role.ADMIN:
-            return orders.filter(account=self.request.user)
+        if getattr(self.request.user, "role", None) != "ADMIN":
+            return orders.filter(account=self.request.user.pk)
         return orders
 
     def perform_destroy(self, instance):

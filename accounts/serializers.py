@@ -6,6 +6,13 @@ from .models import Account, Role
 
 
 class EmailTokenObtainPairSerializer(TokenObtainPairSerializer):
+    @classmethod
+    def get_token(cls, user):
+        token = super().get_token(user)
+        token["role"] = user.role
+        token["email"] = user.email
+        return token
+
     def validate(self, attrs):
         email = attrs.get(self.username_field)
         if email:

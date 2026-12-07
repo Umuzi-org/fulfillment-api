@@ -1,39 +1,172 @@
 x-database: &database
-  POSTGRES_DB: fulfilment
   POSTGRES_USER: fulfilment
   POSTGRES_PASSWORD: fulfilment
 
+x-runtime: &runtime
+  DJANGO_DEBUG: "false"
+  DJANGO_SECRET_KEY: local-compose-secret-change-me
+  DJANGO_ALLOWED_HOSTS: localhost,127.0.0.1,accounts,inventory,orders,gateway
+  SERVICE_TOKEN: local-service-token
+  INVENTORY_BASE_URL: http://inventory:8000
+  ORDERS_BASE_URL: http://orders:8000
+  INTER_SERVICE_MODE: http
+  POSTGRES_USER: fulfilment
+  POSTGRES_PASSWORD: fulfilment
+  POSTGRES_PORT: "5432"
+
+x-app: &app
+  build: .
+  image: fulfilment-api:local
+  environment:
+    <<: *runtime
+
 services:
-  db:
+  db-accounts:
     image: postgres:16
     environment:
       <<: *database
+      POSTGRES_DB: accounts
     volumes:
-      - postgres_data:/var/lib/postgresql/data
-    healthcheck:
+      - accounts_data:/var/lib/postgresql/data
+    healthcheck: &pg-health
       test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
       interval: 2s
       timeout: 5s
       retries: 30
 
-  web:
-    build: .
-    ports:
-      - "8000:8000"
+  db-inventory:
+    image: postgres:16
     environment:
       <<: *database
-      POSTGRES_HOST: db
-      POSTGRES_PORT: "5432"
+      POSTGRES_DB: inventory
+    volumes:
+      - inventory_data:/var/lib/postgresql/data
+    healthcheck: *pg-health
+
+  db-orders:
+    image: postgres:16
+    environment:
+      <<: *database
+      POSTGRES_DB: orders
+    volumes:
+      - orders_data:/var/lib/postgresql/data
+    healthcheck: *pg-health
+
+  accounts-migrate:
+    <<: *app
+    environment:
+      <<: *runtime
+      SERVICE: accounts
+      POSTGRES_DB: accounts
+      POSTGRES_HOST: db-accounts
+    command: ["python", "manage.py", "migrate", "--noinput"]
+    restart: "no"
     depends_on:
-      db:
+      db-accounts:
         condition: service_healthy
+
+  inventory-migrate:
+    <<: *app
+    environment:
+      <<: *runtime
+      SERVICE: inventory
+      POSTGRES_DB: inventory
+      POSTGRES_HOST: db-inventory
+    command: ["python", "manage.py", "migrate", "--noinput"]
+    restart: "no"
+    depends_on:
+      db-inventory:
+        condition: service_healthy
+
+  orders-migrate:
+    <<: *app
+    environment:
+      <<: *runtime
+      SERVICE: orders
+      POSTGRES_DB: orders
+      POSTGRES_HOST: db-orders
+    command: ["python", "manage.py", "migrate", "--noinput"]
+    restart: "no"
+    depends_on:
+      db-orders:
+        condition: service_healthy
+
+  accounts:
+    <<: *app
+    environment:
+      <<: *runtime
+      SERVICE: accounts
+      POSTGRES_DB: accounts
+      POSTGRES_HOST: db-accounts
+    depends_on:
+      accounts-migrate:
+        condition: service_completed_successfully
+
+  inventory:
+    <<: *app
+    environment:
+      <<: *runtime
+      SERVICE: inventory
+      POSTGRES_DB: inventory
+      POSTGRES_HOST: db-inventory
+    depends_on:
+      inventory-migrate:
+        condition: service_completed_successfully
+
+  orders:
+    <<: *app
+    environment:
+      <<: *runtime
+      SERVICE: orders
+      POSTGRES_DB: orders
+      POSTGRES_HOST: db-orders
+    depends_on:
+      orders-migrate:
+        condition: service_completed_successfully
+
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+
+  gateway:
+    build:
+      context: .
+      dockerfile: gateway/Dockerfile
+    ports:
+      - "8000:80"
+      - "8443:443"
+    depends_on:
+      - accounts
+      - inventory
+      - orders
+      - frontend
+
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    volumes:
+      - ./deploy/monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./deploy/monitoring/alerts.yml:/etc/prometheus/alerts.yml:ro
     command:
-      - sh
-      - -c
-      - |
-        python scripts/wait_for_database.py &&
-        python manage.py migrate --noinput &&
-        python manage.py runserver 0.0.0.0:8000
+      - --config.file=/etc/prometheus/prometheus.yml
+    ports:
+      - "9090:9090"
+    depends_on:
+      - accounts
+      - inventory
+      - orders
+      - alertmanager
+
+  alertmanager:
+    image: prom/alertmanager:v0.27.0
+    volumes:
+      - ./deploy/monitoring/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+    command:
+      - --config.file=/etc/alertmanager/alertmanager.yml
+    ports:
+      - "9093:9093"
 
 volumes:
-  postgres_data:
+  accounts_data:
+  inventory_data:
+  orders_data:

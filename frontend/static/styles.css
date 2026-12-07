@@ -1,0 +1,97 @@
+:root {
+  color-scheme: light;
+  --ink: #1c1915;
+  --paper: #f4efe6;
+  --card: #fffaf3;
+  --line: #d9cbb8;
+  --accent: #9a3412;
+  --ok: #365314;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: "Segoe UI", sans-serif;
+  color: var(--ink);
+  background: var(--paper);
+}
+
+header, main, #login-panel {
+  width: min(960px, calc(100% - 2rem));
+  margin: 0 auto;
+}
+
+header {
+  display: flex;
+  justify-content: space-between;
+  align-items: end;
+  gap: 1rem;
+  padding: 1.5rem 0 0.5rem;
+}
+
+h1, h2 { margin: 0; font-weight: 650; }
+
+.eyebrow {
+  margin: 0;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  font-size: 0.75rem;
+}
+
+#notice {
+  width: min(960px, calc(100% - 2rem));
+  margin: 0.5rem auto;
+  min-height: 1.25rem;
+  color: var(--accent);
+}
+
+form, .panel, #login-form {
+  background: var(--card);
+  border: 1px solid var(--line);
+  padding: 1rem;
+}
+
+#login-form { margin-top: 1rem; }
+
+label, .row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin: 0.6rem 0;
+}
+
+input, select, button {
+  font: inherit;
+  padding: 0.45rem 0.55rem;
+}
+
+button {
+  background: var(--accent);
+  color: white;
+  border: 0;
+  cursor: pointer;
+}
+
+button.quiet {
+  background: transparent;
+  color: var(--ink);
+  border: 1px solid var(--line);
+}
+
+nav { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 1rem 0; }
+
+nav button[aria-current="true"] { outline: 2px solid var(--ink); }
+
+table { width: 100%; border-collapse: collapse; }
+
+th, td {
+  text-align: left;
+  padding: 0.4rem;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+}
+
+.inline { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: end; }
+
+.ok { color: var(--ok); }

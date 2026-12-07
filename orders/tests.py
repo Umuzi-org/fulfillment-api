@@ -193,7 +193,10 @@ class FulfillmentOrderApiTests(APITestCase):
         self.assertEqual(pending.status_code, status.HTTP_201_CREATED)
         order = FulfillmentOrder.objects.get(pk=created.data["id"])
         self.assertEqual(str(order), f"Order {order.pk} (PENDING)")
-        self.assertEqual(str(order.lines.get()), "CRATE-1 Crate x 2")
+        self.assertEqual(
+            str(order.lines.get()),
+            f"{self.crate.id} x 2",
+        )
 
     def test_owner_can_delete_a_pending_order(self):
         self.authenticate(self.standard)
@@ -257,6 +260,24 @@ class FulfillmentOrderApiTests(APITestCase):
         self.assertTrue(
             FulfillmentOrder.objects.filter(pk=cancelled.data["id"]).exists()
         )
+
+    def test_an_inactive_product_cannot_be_ordered(self):
+        inactive = Product.objects.create(
+            sku="OLD-1",
+            name="Old crate",
+            unit_price="1.00",
+            is_active=False,
+        )
+        self.authenticate(self.standard)
+
+        response = self.client.post(
+            "/api/orders/",
+            {"lines": [{"product": inactive.id, "quantity": 1}]},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(FulfillmentOrder.objects.count(), 0)
 
     def test_anonymous_user_cannot_delete_an_order(self):
         order = FulfillmentOrder.objects.create(account=self.standard)

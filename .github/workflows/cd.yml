@@ -1,0 +1,49 @@
+name: CD
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: deploy the published images, or roll the services back
+        type: choice
+        options:
+          - deploy
+          - rollback
+        default: deploy
+
+jobs:
+  release:
+    name: Deploy or roll back
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      - name: Set up kubectl
+        uses: azure/setup-kubectl@v4
+
+      - name: Configure the cluster
+        env:
+          KUBE_CONFIG: ${{ secrets.KUBE_CONFIG }}
+        run: |
+          if [ -z "$KUBE_CONFIG" ]; then
+            echo "Add the KUBE_CONFIG secret before deploying."
+            exit 1
+          fi
+          mkdir -p "$HOME/.kube"
+          printf '%s' "$KUBE_CONFIG" > "$HOME/.kube/config"
+
+      - name: Deploy
+        if: inputs.action == 'deploy'
+        run: |
+          kubectl apply -k deploy/k8s
+          kubectl -n fulfilment rollout status deployment/accounts
+          kubectl -n fulfilment rollout status deployment/inventory
+          kubectl -n fulfilment rollout status deployment/orders
+          kubectl -n fulfilment rollout status deployment/gateway
+          kubectl -n fulfilment rollout status deployment/frontend
+
+      - name: Roll back
+        if: inputs.action == 'rollback'
+        run: sh deploy/rollback.sh
