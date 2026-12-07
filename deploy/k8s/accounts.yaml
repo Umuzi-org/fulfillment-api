@@ -92,7 +92,7 @@ spec:
     spec:
       initContainers:
         - name: migrate
-          image: ghcr.io/umuzi-org/fulfillment-api:latest
+          image: ghcr.io/umuzi-org/fulfilment-api:latest
           command: ["python", "manage.py", "migrate", "--noinput"]
           envFrom:
             - configMapRef:
@@ -101,7 +101,7 @@ spec:
                 name: fulfilment-secrets
       containers:
         - name: accounts
-          image: ghcr.io/umuzi-org/fulfillment-api:latest
+          image: ghcr.io/umuzi-org/fulfilment-api:latest
           ports:
             - containerPort: 8000
           readinessProbe:

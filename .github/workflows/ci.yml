@@ -123,10 +123,18 @@ jobs:
         run: |
           owner="$(echo '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')"
           for name in fulfilment-api fulfilment-gateway fulfilment-frontend; do
-            docker tag "$name:${{ github.sha }}" "ghcr.io/${owner}/${name}:${{ github.sha }}"
-            docker tag "$name:${{ github.sha }}" "ghcr.io/${owner}/${name}:latest"
-            docker push "ghcr.io/${owner}/${name}:${{ github.sha }}"
-            docker push "ghcr.io/${owner}/${name}:latest"
+            repository="ghcr.io/${owner}/${name}"
+            docker tag "$name:${{ github.sha }}" "${repository}:${{ github.sha }}"
+            docker tag "$name:${{ github.sha }}" "${repository}:latest"
+            # GHCR can refuse the first manifest of a new package after the
+            # layers have already uploaded. The same push then succeeds.
+            for attempt in 1 2 3; do
+              docker push --all-tags "$repository" && break
+              if [ "$attempt" = 3 ]; then
+                exit 1
+              fi
+              sleep 15
+            done
           done
 
       - name: Set up kubectl

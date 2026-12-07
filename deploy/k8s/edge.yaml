@@ -15,7 +15,7 @@ spec:
     spec:
       containers:
         - name: frontend
-          image: ghcr.io/umuzi-org/fulfillment-frontend:latest
+          image: ghcr.io/umuzi-org/fulfilment-frontend:latest
           ports:
             - containerPort: 80
 ---
@@ -47,7 +47,7 @@ spec:
     spec:
       containers:
         - name: gateway
-          image: ghcr.io/umuzi-org/fulfillment-gateway:latest
+          image: ghcr.io/umuzi-org/fulfilment-gateway:latest
           ports:
             - containerPort: 80
             - containerPort: 443
