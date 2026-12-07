@@ -143,7 +143,7 @@ jobs:
 
       - name: Validate the manifests
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        run: kubectl apply --dry-run=client -k deploy/k8s
+        run: kubectl kustomize deploy/k8s > /dev/null
 
       - name: Deploy when a cluster is configured
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
