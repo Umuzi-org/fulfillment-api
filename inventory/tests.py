@@ -169,7 +169,7 @@ class StockMovementTests(TestCase):
             direction=StockMovement.Direction.IN,
             quantity=4,
         )
-        StockMovement.objects.filter(pk=movement.pk).update(direction="NOPE")
+        StockMovement.objects.filter(pk=movement.pk).update(direction="BAD")
         movement.refresh_from_db()
 
         with self.assertRaises(ValidationError):
