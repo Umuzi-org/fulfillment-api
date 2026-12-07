@@ -1,0 +1,48 @@
+Coverage report
+Command: python -m pytest --cov --cov-report=term-missing
+Date: 2026-12-07
+Interpreter: Python 3.14.3
+Lint: python -m flake8 (no issues)
+Tests: 73 passed in 214.52s
+Required coverage: 80%
+Total coverage: 100.00%
+Threshold: passed
+
+Name                       Stmts   Miss  Cover   Missing
+--------------------------------------------------------
+accounts\__init__.py           0      0   100%
+accounts\admin.py             13      0   100%
+accounts\apps.py               3      0   100%
+accounts\models.py            38      0   100%
+accounts\permissions.py        7      0   100%
+accounts\serializers.py       45      0   100%
+accounts\urls.py               7      0   100%
+accounts\views.py             32      0   100%
+config\__init__.py             0      0   100%
+config\deletion.py            13      0   100%
+config\exceptions.py          37      0   100%
+config\health.py              17      0   100%
+config\settings.py            27      0   100%
+config\urls.py                 8      0   100%
+inventory\__init__.py          0      0   100%
+inventory\admin.py             5      0   100%
+inventory\apps.py              3      0   100%
+inventory\models.py           67      0   100%
+inventory\serializers.py      46      0   100%
+inventory\urls.py              7      0   100%
+inventory\views.py            42      0   100%
+orders\__init__.py             0      0   100%
+orders\admin.py                9      0   100%
+orders\apps.py                 3      0   100%
+orders\models.py              29      0   100%
+orders\serializers.py         51      0   100%
+orders\urls.py                 5      0   100%
+orders\views.py               20      0   100%
+--------------------------------------------------------
+TOTAL                        534      0   100%
+Required test coverage of 80.0% reached. Total coverage: 100.00%
+
+Image build
+Command: docker build --tag fulfilment-api .
+Result: built docker.io/library/fulfilment-api:latest
+Registry: local tag only. CI builds the same tag on the runner and does not push it to Docker Hub.

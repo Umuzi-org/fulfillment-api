@@ -3,7 +3,7 @@ from rest_framework.test import APITestCase
 
 from accounts.models import Account, Role
 from inventory.models import Product
-from orders.models import FulfillmentOrder
+from orders.models import FulfillmentOrder, OrderLine
 
 
 class FulfillmentOrderApiTests(APITestCase):
@@ -194,3 +194,74 @@ class FulfillmentOrderApiTests(APITestCase):
         order = FulfillmentOrder.objects.get(pk=created.data["id"])
         self.assertEqual(str(order), f"Order {order.pk} (PENDING)")
         self.assertEqual(str(order.lines.get()), "CRATE-1 Crate x 2")
+
+    def test_owner_can_delete_a_pending_order(self):
+        self.authenticate(self.standard)
+        created = self.create_order()
+        order_id = created.data["id"]
+
+        response = self.client.delete(f"/api/orders/{order_id}/")
+
+        self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
+        self.assertFalse(FulfillmentOrder.objects.filter(pk=order_id).exists())
+        self.assertEqual(OrderLine.objects.count(), 0)
+
+    def test_another_user_cannot_delete_a_pending_order(self):
+        self.authenticate(self.standard)
+        created = self.create_order()
+        self.authenticate(self.other)
+
+        response = self.client.delete(f"/api/orders/{created.data['id']}/")
+
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+        self.assertTrue(
+            FulfillmentOrder.objects.filter(pk=created.data["id"]).exists()
+        )
+
+    def test_a_shipped_order_cannot_be_deleted(self):
+        self.authenticate(self.standard)
+        created = self.create_order()
+        order = FulfillmentOrder.objects.get(pk=created.data["id"])
+        order.status = FulfillmentOrder.Status.SHIPPED
+        order.save(update_fields=["status"])
+
+        response = self.client.delete(f"/api/orders/{order.id}/")
+
+        self.assertEqual(response.status_code, status.HTTP_409_CONFLICT)
+        self.assertEqual(response.data["error"]["code"], "conflict")
+        self.assertEqual(
+            response.data["error"]["message"],
+            "Only a pending order can be removed.",
+        )
+        self.assertTrue(FulfillmentOrder.objects.filter(pk=order.id).exists())
+
+    def test_admin_can_delete_a_pending_order_and_not_a_cancelled_one(self):
+        self.authenticate(self.standard)
+        pending = self.create_order()
+        cancelled = self.create_order()
+        self.client.patch(
+            f"/api/orders/{cancelled.data['id']}/",
+            {"status": FulfillmentOrder.Status.CANCELLED},
+            format="json",
+        )
+        self.authenticate(self.admin)
+
+        removed = self.client.delete(f"/api/orders/{pending.data['id']}/")
+        kept = self.client.delete(f"/api/orders/{cancelled.data['id']}/")
+
+        self.assertEqual(removed.status_code, status.HTTP_204_NO_CONTENT)
+        self.assertEqual(kept.status_code, status.HTTP_409_CONFLICT)
+        self.assertFalse(
+            FulfillmentOrder.objects.filter(pk=pending.data["id"]).exists()
+        )
+        self.assertTrue(
+            FulfillmentOrder.objects.filter(pk=cancelled.data["id"]).exists()
+        )
+
+    def test_anonymous_user_cannot_delete_an_order(self):
+        order = FulfillmentOrder.objects.create(account=self.standard)
+
+        response = self.client.delete(f"/api/orders/{order.id}/")
+
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+        self.assertTrue(FulfillmentOrder.objects.filter(pk=order.id).exists())

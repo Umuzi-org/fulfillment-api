@@ -111,5 +111,32 @@ class StockMovement(models.Model):
             product.save(update_fields=["stock_quantity"])
             super().save(*args, **kwargs)
 
+    def delete(self, *args, **kwargs):
+        # Removing a movement undoes its effect on stock. If the
+        # product no longer has enough stock to undo an IN, the
+        # movement stays so later OUT rows are still explained.
+        with transaction.atomic():
+            product = Product.objects.select_for_update().get(
+                pk=self.product_id
+            )
+            if self.direction == self.Direction.IN:
+                if self.quantity > product.stock_quantity:
+                    raise ValidationError(
+                        {
+                            "quantity": (
+                                "Not enough stock to reverse this movement."
+                            )
+                        }
+                    )
+                product.stock_quantity -= self.quantity
+            elif self.direction == self.Direction.OUT:
+                product.stock_quantity += self.quantity
+            else:
+                raise ValidationError(
+                    {"direction": "Direction must be IN or OUT."}
+                )
+            product.save(update_fields=["stock_quantity"])
+            return super().delete(*args, **kwargs)
+
     def __str__(self):
         return f"{self.direction} {self.quantity} {self.product}"

@@ -25,7 +25,33 @@ jobs:
         run: flake8
 
       - name: Test
-        run: pytest --cov
+        run: |
+          set -o pipefail
+          mkdir -p reports
+          pytest --cov --cov-report=term-missing --cov-report=xml \
+            | tee reports/coverage.txt
+
+      - name: Record coverage in the job summary
+        if: always()
+        run: |
+          {
+            echo "## Coverage"
+            echo ""
+            echo 'Threshold: 80% (see .coveragerc fail_under)'
+            echo ""
+            echo '```'
+            cat reports/coverage.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the coverage report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-report
+          path: |
+            reports/coverage.txt
+            coverage.xml
 
   image:
     name: Build the image

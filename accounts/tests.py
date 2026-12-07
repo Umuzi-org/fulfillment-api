@@ -5,6 +5,8 @@ from rest_framework.test import APITestCase
 
 from accounts.models import Account, Role
 from config.exceptions import api_exception_handler
+from inventory.models import Product, StockMovement, Warehouse
+from orders.models import FulfillmentOrder
 
 
 class LoginTests(APITestCase):
@@ -195,6 +197,97 @@ class AccountApiTests(APITestCase):
         self.assertEqual(role_change.data["error"]["code"], "validation_error")
         self.standard.refresh_from_db()
         self.assertEqual(self.standard.role, Role.STANDARD)
+
+    def test_admin_can_change_another_accounts_role(self):
+        self.authenticate(self.admin)
+
+        response = self.client.patch(
+            f"/api/accounts/{self.standard.id}/",
+            {"role": Role.ADMIN},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["role"], Role.ADMIN)
+        self.standard.refresh_from_db()
+        self.assertEqual(self.standard.role, Role.ADMIN)
+
+    def test_admin_can_delete_an_account_with_no_history(self):
+        self.authenticate(self.admin)
+        created = self.client.post(
+            "/api/accounts/",
+            {
+                "email": "temporary@example.com",
+                "password": "a-private-passphrase",
+                "role": Role.STANDARD,
+            },
+            format="json",
+        )
+
+        deleted = self.client.delete(f"/api/accounts/{created.data['id']}/")
+
+        self.assertEqual(deleted.status_code, status.HTTP_204_NO_CONTENT)
+        self.assertFalse(
+            Account.objects.filter(email="temporary@example.com").exists()
+        )
+
+    def test_admin_cannot_delete_their_own_account(self):
+        self.authenticate(self.admin)
+
+        response = self.client.delete(f"/api/accounts/{self.admin.id}/")
+
+        self.assertEqual(response.status_code, status.HTTP_409_CONFLICT)
+        self.assertEqual(response.data["error"]["code"], "conflict")
+        self.assertEqual(
+            response.data["error"]["message"],
+            "You cannot remove your own account.",
+        )
+        self.assertTrue(Account.objects.filter(pk=self.admin.id).exists())
+
+    def test_admin_cannot_delete_an_account_that_placed_an_order(self):
+        FulfillmentOrder.objects.create(account=self.standard)
+        self.authenticate(self.admin)
+
+        response = self.client.delete(f"/api/accounts/{self.standard.id}/")
+
+        self.assertEqual(response.status_code, status.HTTP_409_CONFLICT)
+        self.assertEqual(response.data["error"]["code"], "conflict")
+        self.assertTrue(Account.objects.filter(pk=self.standard.id).exists())
+
+    def test_admin_cannot_delete_an_account_that_recorded_stock(self):
+        warehouse = Warehouse.objects.create(
+            name="Main",
+            location="Dock 1",
+            capacity=10,
+        )
+        product = Product.objects.create(
+            sku="CRATE-1",
+            name="Crate",
+            unit_price="5.00",
+        )
+        StockMovement.objects.create(
+            account=self.standard,
+            product=product,
+            warehouse=warehouse,
+            direction=StockMovement.Direction.IN,
+            quantity=1,
+        )
+        self.authenticate(self.admin)
+
+        response = self.client.delete(f"/api/accounts/{self.standard.id}/")
+
+        self.assertEqual(response.status_code, status.HTTP_409_CONFLICT)
+        self.assertEqual(response.data["error"]["code"], "conflict")
+        self.assertTrue(Account.objects.filter(pk=self.standard.id).exists())
+
+    def test_standard_user_cannot_delete_an_account(self):
+        self.authenticate(self.standard)
+
+        response = self.client.delete(f"/api/accounts/{self.standard.id}/")
+
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(response.data["error"]["code"], "permission_denied")
+        self.assertTrue(Account.objects.filter(pk=self.standard.id).exists())
 
 
 class AccountManagerTests(TestCase):
